@@ -414,6 +414,13 @@ func (c *Client) completeMultipartUpload(ctx context.Context, bucketName, object
 	// Initialize url queries.
 	urlValues := make(url.Values)
 	urlValues.Set("uploadId", uploadID)
+	// Ceph RGW reads rgwx-version-id from the complete request, not from the
+	// initiate request.
+	for param, vals := range opts.Internal.CustomQueryParams {
+		for _, val := range vals {
+			urlValues.Add(param, val)
+		}
+	}
 	// Marshal complete multipart body.
 	completeMultipartUploadBytes, err := xml.Marshal(complete)
 	if err != nil {
