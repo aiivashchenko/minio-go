@@ -126,6 +126,7 @@ type AdvancedRemoveOptions struct {
 	ReplicationMTime         time.Time
 	ReplicationRequest       bool
 	ReplicationValidityCheck bool // check permissions
+	CustomQueryParams        url.Values
 }
 
 // RemoveObjectOptions represents options specified by user for RemoveObject call
@@ -167,6 +168,11 @@ func (c *Client) removeObject(ctx context.Context, bucketName, objectName string
 
 	if opts.VersionID != "" {
 		urlValues.Set("versionId", opts.VersionID)
+	}
+	for param, vals := range opts.Internal.CustomQueryParams {
+		for _, val := range vals {
+			urlValues.Add(param, val)
+		}
 	}
 
 	// Build headers.

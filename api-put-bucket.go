@@ -22,6 +22,7 @@ import (
 	"context"
 	"encoding/xml"
 	"net/http"
+	"net/url"
 
 	"github.com/minio/minio-go/v7/pkg/s3utils"
 )
@@ -64,6 +65,8 @@ func (c *Client) doMakeBucket(ctx context.Context, bucketName string, opts MakeB
 	reqMetadata := requestMetadata{
 		bucketName:     bucketName,
 		bucketLocation: opts.Region,
+		queryValues:    opts.CustomQueryParams,
+		makeBucket:     true,
 	}
 
 	headers := make(http.Header)
@@ -116,6 +119,9 @@ type MakeBucketOptions struct {
 
 	// ForceCreate - this is a MinIO specific extension.
 	ForceCreate bool
+
+	// CustomQueryParams are added to the request URL.
+	CustomQueryParams url.Values
 }
 
 // MakeBucket creates a new bucket with bucketName with a context to control cancellations and timeouts.
