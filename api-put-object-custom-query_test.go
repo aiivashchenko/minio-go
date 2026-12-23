@@ -98,3 +98,58 @@ func TestCustomQueryParamsOnCompleteMultipartUpload(t *testing.T) {
 		}
 	}
 }
+
+type roundTripperFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripperFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestCustomQueryParamsOnMakeBucketAndRemoveObject(t *testing.T) {
+	var got *http.Request
+	client, err := New("s3.example.com", &Options{
+		Creds:        credentials.NewStaticV4("ak", "sk", ""),
+		Region:       "us-east-1",
+		BucketLookup: BucketLookupDNS,
+		Transport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+			got = r
+			status := http.StatusOK
+			if r.Method == http.MethodDelete {
+				status = http.StatusNoContent
+			}
+			return &http.Response{StatusCode: status, Header: http.Header{}, Body: http.NoBody, Request: r}, nil
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	params := url.Values{"rgwx-uid": {"owner"}, "rgwx-version-id": {"v1"}}
+	encoded := params.Encode()
+	makeBucket := func(params url.Values) error {
+		return client.MakeBucket(context.Background(), "bucket", MakeBucketOptions{CustomQueryParams: params})
+	}
+	removeObject := func(versionID string, params url.Values) error {
+		opts := RemoveObjectOptions{VersionID: versionID}
+		opts.Internal.CustomQueryParams = params
+		return client.RemoveObject(context.Background(), "bucket", "object", opts)
+	}
+	for _, tc := range []struct {
+		name, host, path, query string
+		call                    func() error
+	}{
+		// CreateBucket must stay path style: the bucket host may not resolve yet.
+		{"make bucket", "s3.example.com", "/bucket/", encoded, func() error { return makeBucket(params) }},
+		{"make bucket without params", "s3.example.com", "/bucket/", "", func() error { return makeBucket(nil) }},
+		{"remove object", "bucket.s3.example.com", "/object", encoded, func() error { return removeObject("", params) }},
+		{"remove version", "bucket.s3.example.com", "/object", encoded + "&versionId=v0", func() error { return removeObject("v0", params) }},
+		{"remove object without params", "bucket.s3.example.com", "/object", "", func() error { return removeObject("", nil) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.call(); err != nil {
+				t.Fatal(err)
+			}
+			if got.URL.Host != tc.host || got.URL.Path != tc.path || got.URL.RawQuery != tc.query {
+				t.Errorf("got URL %s, want host %q, path %q, query %q", got.URL, tc.host, tc.path, tc.query)
+			}
+		})
+	}
+}

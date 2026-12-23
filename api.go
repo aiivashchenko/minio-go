@@ -581,6 +581,9 @@ type requestMetadata struct {
 	trailer          http.Header // (http.Request).Trailer. Requires v4 signature.
 
 	expect200OKWithError bool
+
+	// makeBucket marks a CreateBucket request, which must use path style.
+	makeBucket bool
 }
 
 // dumpHTTP - dump HTTP request and response.
@@ -918,7 +921,7 @@ func (c *Client) newRequest(ctx context.Context, method string, metadata request
 	// Look if target url supports virtual host.
 	// We explicitly disallow MakeBucket calls to not use virtual DNS style,
 	// since the resolution may fail.
-	isMakeBucket := (metadata.objectName == "" && method == http.MethodPut && len(metadata.queryValues) == 0)
+	isMakeBucket := metadata.makeBucket || (metadata.objectName == "" && method == http.MethodPut && len(metadata.queryValues) == 0)
 	isVirtualHost := c.isVirtualHostStyleRequest(*c.endpointURL, metadata.bucketName) && !isMakeBucket
 
 	// Construct a new target URL.
